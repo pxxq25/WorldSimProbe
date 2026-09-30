@@ -51,7 +51,7 @@ in the public Hugging Face manifest.
 6. Upload the archive to Google Drive and enable viewer access for anyone with
    the link.
 7. Email the shareable Google Drive link to
-   [anjunieco@gmail.com](mailto:anjunieco@gmail.com).
+   [**worldsimprobe@outlook.com**](mailto:worldsimprobe@outlook.com).
 
 The inference-input package contains only the model inputs needed for
 prediction. Hidden simulator references, object tracks, success metadata, and

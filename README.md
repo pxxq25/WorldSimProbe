@@ -63,7 +63,7 @@ Join the **WorldSimProbe WeChat group** for benchmark updates, submission
 questions, and community discussion.
 
 For benchmark, submission, or evaluation questions, email
-[worldsimprobe@outlook.com](mailto:worldsimprobe@outlook.com).
+[**worldsimprobe@outlook.com**](mailto:worldsimprobe@outlook.com).
 
 <p align="center">
   <img src="assets/community/wechat-group-qr.png" width="280" alt="QR code for the WorldSimProbe WeChat group">
@@ -167,7 +167,7 @@ examples only, not public evaluation samples.
 After validation, package the submission as `worldsimprobe_submission.zip`,
 upload it to Google Drive, and enable viewer access for anyone with the link.
 Email the shareable Google Drive link to
-[anjunieco@gmail.com](mailto:anjunieco@gmail.com).
+[**worldsimprobe@outlook.com**](mailto:worldsimprobe@outlook.com).
 
 ## 📐 Evaluation Protocol
 
