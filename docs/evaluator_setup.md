@@ -78,6 +78,11 @@ model. Transformers downloads it into the Hugging Face cache on first use, or
 the worker may pre-download it and pass the local model directory. Keep the
 model identifier and revision fixed in the worker deployment record.
 
+For the separate T5 trace track, install `.[task5-trace]` and provide both the
+tracking and judge dependencies above. See [T5 trace](task5_trace.md) for the
+per-platform input, clock and scoring commands. The primitive worker does not
+require this additional installation.
+
 ## Expected Asset Layout
 
 ```text

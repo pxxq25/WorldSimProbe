@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import sys
 import tempfile
 from pathlib import Path
 
@@ -16,8 +17,22 @@ from worldsimprobe.submission.validator import require_valid_submission
 from worldsimprobe.submission.video_config import load_video_timing_config
 
 
-def main() -> int:
-    parser = argparse.ArgumentParser(description="Evaluate WorldSimProbe Task 5.")
+def main(argv: list[str] | None = None) -> int:
+    # Preserve the legacy command line. Only an explicit track selection can
+    # dispatch to a different protocol; do not infer a track from filenames.
+    router = argparse.ArgumentParser(add_help=False, allow_abbrev=False)
+    router.add_argument("--track", choices=("primitive", "trace"), action="append")
+    route, remaining = router.parse_known_args(sys.argv[1:] if argv is None else argv)
+    if route.track and len(route.track) > 1:
+        router.error("specify --track only once")
+    if route.track == ["trace"]:
+        from worldsimprobe.evaluation.task5_trace.cli import main as trace_main
+
+        return trace_main(remaining)
+    parser = argparse.ArgumentParser(
+        description="Evaluate the original WorldSimProbe Task 5 primitive track (default).",
+        epilog="Use --track trace --help for the separate robot/object trace evaluator.",
+    )
     parser.add_argument("--references", required=True, type=Path)
     parser.add_argument("--reference-root", required=True, type=Path)
     parser.add_argument("--submission", required=True, type=Path)
@@ -30,7 +45,7 @@ def main() -> int:
     parser.add_argument("--sample-count", type=int, default=12)
     parser.add_argument("--limit", type=int)
     parser.add_argument("--video-config", type=Path)
-    args = parser.parse_args()
+    args = parser.parse_args(remaining)
     video_config = load_video_timing_config(args.video_config)
 
     require_valid_submission(
