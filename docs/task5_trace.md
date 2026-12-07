@@ -74,6 +74,24 @@ For R, use the contiguous native candidate frames nearest the two interaction-
 window endpoints. LIBERO's first *tracked* reference frame is not time zero.
 Frame-count or FPS mismatches fail validation rather than being silently stretched.
 
+For a LIBERO public-video experiment, use `--platform libero --libero-t-grid public-future`.
+This changes **object T only**. Leave the 20 Hz controls and 20 FPS reference
+alone. Compare the two videos at the requested future times: for example,
+public frame 1 and reference frame 2 both represent 0.10 s. The supplied
+0.00 s image is not scored; the private 0.05 s image identifies the target
+but is not a requested prediction. No intermediate or post-horizon frames
+earn or lose credit. A candidate cannot shorten the assigned horizon by
+submitting fewer frames. If an event happens after that horizon, this test
+does not measure it.
+
+The default, `native-reference`, retains the original native-reference
+scoring path. Do not combine the two modes in one ranking: a new clock can
+change trackability, the scorable reference subset, and the scores. The
+summary records `T_grid`. In the case log, `reference_tracking_frames` and
+`unsupported_tracking_frames` always describe the native clock; in public
+mode `T_alignment` reports the grid actually used for T and the omitted tail.
+R uses the same native candidate frames and judge in both modes.
+
 Archived baselines can have different input controls, FPS, leading context or
 padding. Historical comparisons must use the original operator-owned frame map
 and validity mask. Replaying historical scores tests the scoring implementation;

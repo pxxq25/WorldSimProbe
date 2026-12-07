@@ -106,6 +106,44 @@ def test_report_denominators():
     assert "R_given_GT_percent" not in cli.summarize(rows)
 
 
+def test_public_future_grid_changes_t_only(tmp_path, monkeypatch):
+    times = [0.0, 0.1, 0.2, 0.3]
+    ann = {
+        "primitive": "push",
+        "tracking_timestamps_sec": [0.05, 0.1, 0.15, 0.2, 0.25, 0.3, 0.35],
+        "interaction_window": {"start_sec": 0.1, "end_sec": 0.35},
+        "mask_top_fraction": 0.0,
+    }
+    case = inputs.Case(ID, "m", tmp_path / "candidate.mp4", tmp_path / "ref.mp4", ann,
+                       {"eval_timestamps_sec": times, "timing": {"video_fps": 10}})
+    monkeypatch.setattr(inputs, "probe_video_timing", lambda _: {"frame_count": 4, "fps": 10})
+    calls = []
+
+    def robot(*args, **kwargs):
+        calls.append((args, kwargs))
+        return {"robot_pass": True, "decision": "true"}
+
+    def common(annotation, ref, cand, timestamps, **kwargs):
+        assert annotation is ann and ref == case.reference and cand == case.video
+        assert timestamps == times and kwargs["public_fps"] == 10
+        return {"T": 99.0, "status": "ok", "alignment": {"scored_frame_count": 3}}
+
+    monkeypatch.setattr(cli, "score_robot", robot)
+    monkeypatch.setattr(cli, "score_object_videos", lambda *a, **kw: {"T": 61.0, "status": "ok"})
+    monkeypatch.setattr(cli, "score_libero_public_videos", common)
+    old = cli.evaluate(case, "libero", None, {}, tmp_path)
+    new = cli.evaluate(case, "libero", None, {}, tmp_path, t_grid="public-future")
+    assert (old["T_grid"], old["T"], new["T_grid"], new["T"]) == ("native-reference", 61, "public-future", 99)
+    assert new["T_alignment"]["scored_frame_count"] == 3 and new["unsupported_tracking_frames"] == 2
+    assert len(calls) == 2 and calls[0] == calls[1] and old["R"] == new["R"]
+    with pytest.raises(ValueError, match="only defined for LIBERO"):
+        cli.evaluate(case, "maniskill", None, {}, tmp_path, t_grid="public-future")
+    # A submission cannot improve its score by dropping the hard final prediction.
+    monkeypatch.setattr(inputs, "probe_video_timing", lambda _: {"frame_count": 3, "fps": 10})
+    with pytest.raises(ValueError, match="frame count"):
+        cli.evaluate(case, "libero", None, {}, tmp_path, t_grid="public-future")
+
+
 def test_public_cli_wiring_without_gpu(assignment, monkeypatch, tmp_path):
     monkeypatch.setattr(inputs, "probe_video_timing", lambda _: {"frame_count": 4, "fps": 10})
     monkeypatch.setattr(cli.RobotJudge, "load", lambda *args: object())
