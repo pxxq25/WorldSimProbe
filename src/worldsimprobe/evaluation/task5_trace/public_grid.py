@@ -2,6 +2,8 @@
 
 import numpy as np
 
+from worldsimprobe.submission.trace_video import resolve_public_fps
+
 from .libero_grid import score_libero_public_videos
 from .object_score import PRIMITIVES, score_object_tracks
 from .object_tracking import _exclude_robot, _material_track, _region_track
@@ -60,8 +62,9 @@ def score_public_object_videos(platform, annotation, reference_video, candidate_
 
     ref, fps = _read_rgb(reference_video)
     cand, cand_fps = _read_rgb(candidate_video)
-    if len(cand) != len(grid) or not _matches(cand_fps, public_fps, 1e-4):
-        raise ValueError("Candidate FPS and frame count must match the full public clock")
+    if len(cand) != len(grid):
+        raise ValueError("Candidate frame count must match the full public clock")
+    resolve_public_fps(candidate_video, cand_fps, public_fps)
     rates = {"robotwin": {15}, "maniskill": {10, 20}, "libero": {20}}
     rate = round(fps)
     if rate not in rates[platform] or not _matches(fps, rate, 1e-4):

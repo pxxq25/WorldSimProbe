@@ -81,19 +81,19 @@ def make_track_marker(track, *, platform=None, public_manifest=None, sample_id=N
     return marker
 
 
-def verify_track_marker(root, *, track, platform=None, public_manifest=None, sample_id=None):
-    """Check a present marker against trusted operator arguments, never infer routing from it.
-
-    An unmarked raw directory is allowed (including legacy primitive packages).
-    The caller must still validate the submission itself against the assigned IDs and clock.
-    """
+def verify_track_marker(root, *, track, platform=None, public_manifest=None, sample_id=None, required=False):
+    """Check the declared track against trusted arguments; official trace intake requires a marker."""
     path = Path(root) / TRACK_MARKER
     expected = make_track_marker(
         track, platform=platform, public_manifest=public_manifest, sample_id=sample_id
     )
     if path.is_symlink():
         raise ValueError(f"{TRACK_MARKER} must be a regular file")
-    if path.exists() and (not path.is_file() or json.loads(path.read_text(encoding="utf-8")) != expected):
+    if not path.exists():
+        if required:
+            raise ValueError(f"missing {TRACK_MARKER}: score the extracted ZIP made by package-submission --track trace")
+        return expected
+    if not path.is_file() or json.loads(path.read_text(encoding="utf-8")) != expected:
         raise ValueError(
             "submission track marker conflicts with the selected track, platform, assignment or pilot"
         )

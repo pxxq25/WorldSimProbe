@@ -13,6 +13,8 @@ import math
 from dataclasses import dataclass
 from pathlib import Path
 
+from worldsimprobe.submission.trace_video import resolve_public_fps
+
 from .robot_result import OutputFormatError, parse_robot_answer
 from .robot_runtime.prompts import FORMAT_NOTE, FORMAT_ONLY, PROMPT, ROBOT_CORE_DESCRIPTIONS
 
@@ -42,7 +44,7 @@ def _digest(path):
     return h.hexdigest()
 
 
-def _decode_native(video, start, end, clock_origin, mask_top):
+def _decode_native(video, start, end, clock_origin, mask_top, *, assigned_fps=None):
     import cv2
     import numpy as np
 
@@ -56,6 +58,8 @@ def _decode_native(video, start, end, clock_origin, mask_top):
         fps = cap.get(cv2.CAP_PROP_FPS)
         if not cap.isOpened() or not math.isfinite(fps) or fps <= 0:
             raise ValueError("Cannot read native candidate video or FPS")
+        if assigned_fps is not None:
+            fps = resolve_public_fps(video, fps, assigned_fps)
         for index in range(end + 1):
             ok, bgr = cap.read()
             if not ok:
@@ -168,11 +172,14 @@ def score_robot(
     mask_top_fraction,
     judge: RobotJudge,
     work_dir,
+    assigned_fps=None,
 ):
     """Compute native candidate R with the final anatomical E_combined protocol.
 
     Use the nearest valid candidate frames to the physical interaction-window
     endpoints, inclusive, not a video already resampled to the reference grid.
+    Public submissions use the verified assigned cadence; historical native
+    callers leave assigned_fps unset and retain the original video clock.
     Each call requires a fresh working directory for evidence and raw answers.
     Returns the validated judge result; uncertain is None, protocol errors raise.
     """
@@ -188,7 +195,7 @@ def score_robot(
     root = Path(work_dir).resolve()
     root.mkdir(parents=True, exist_ok=False)
     frames, times, source, receipt = _decode_native(
-        Path(video), source_start, source_end, clock_origin_sec, mask_top_fraction
+        Path(video), source_start, source_end, clock_origin_sec, mask_top_fraction, assigned_fps=assigned_fps
     )
     _write(root / "input.json", {**receipt, **source})
     n = len(frames)

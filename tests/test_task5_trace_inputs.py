@@ -4,6 +4,7 @@ import json
 import pytest
 
 from worldsimprobe.evaluation.task5_trace import cli, inputs
+from worldsimprobe.submission.track import TRACK_MARKER, make_track_marker
 
 ID = "wsp_" + 32 * "a"
 
@@ -151,7 +152,7 @@ def test_public_cli_wiring_without_gpu(assignment, monkeypatch, tmp_path):
     monkeypatch.setattr(cli.RobotJudge, "load", lambda *args: object())
 
     def r(video, primitive, **kwargs):
-        assert primitive == "push" and kwargs["source_start"] == 1
+        assert primitive == "push" and kwargs["source_start"] == 1 and kwargs["assigned_fps"] == 10
         return {"robot_pass": True, "decision": "true"}
 
     def t(platform, annotation, ref, video, indices, missing, **opts):
@@ -165,8 +166,31 @@ def test_public_cli_wiring_without_gpu(assignment, monkeypatch, tmp_path):
     for arg in ["qwen-checkpoint", "tracker-checkpoint", "robotseg-root", "robotseg-checkpoint"]:
         args += ["--" + arg, "mock"]
     args += ["--t-grid", "native-reference", "--sample-id", ID, "--output-dir", str(out)]
+    marker = make_track_marker("trace", platform=assignment["platform"],
+                               public_manifest=assignment["public_manifest"], sample_id=ID)
+    (assignment["submission_root"] / TRACK_MARKER).write_text(json.dumps(marker))
     assert cli.main(args) == 0
     report = json.loads((out / "summary.json").read_text())
     assert report["scope"] == "pilot" and report["T_mean_valid"] == 25
     case = json.loads((out / "cases.jsonl").read_text())
     assert case["R"] and case["T"] == 25
+
+
+@pytest.mark.parametrize(("opts", "wrong_marker", "message"), [
+    ([], False, "missing submission.track.json"),
+    (["--sample-id", ID], False, "missing submission.track.json"),
+    (["--allow-unmarked-pilot"], False, "requires --sample-id"),
+    (["--allow-unmarked-pilot", "--sample-id", ID], True, "conflicts"),
+])
+def test_operator_rejects_invalid_marker_before_loading_cases(assignment, tmp_path, monkeypatch, capsys,
+                                                              opts, wrong_marker, message):
+    if wrong_marker:
+        (tmp_path / TRACK_MARKER).write_text(json.dumps(make_track_marker("primitive")))
+    monkeypatch.setattr(cli, "load_cases", lambda *args, **kwargs: pytest.fail("marker must be checked first"))
+    args = [item for k, v in assignment.items() for item in ("--" + k.replace("_", "-"), str(v))]
+    for name in ["qwen-checkpoint", "tracker-checkpoint", "robotseg-root", "robotseg-checkpoint"]:
+        args += ["--" + name, "unused"]
+    with pytest.raises(SystemExit) as error:
+        cli.main(args + ["--output-dir", str(tmp_path / "results"), *opts])
+    assert error.value.code == 2 and message in capsys.readouterr().err
+    assert not (tmp_path / "results").exists()

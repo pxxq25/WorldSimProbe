@@ -203,7 +203,7 @@ def test_invalid_reference_window_is_not_an_eligibility_decision(start, end):
                      {"start_sec": start, "end_sec": end}, allow_unscorable_r=True)
 
 
-def test_cli_summary_pins_assignment_even_without_a_package_marker(tmp_path, monkeypatch):
+def test_unmarked_local_pilot_pins_assignment(tmp_path, monkeypatch):
     assignment = tmp_path / "assignment.jsonl"
     assignment.write_text('{"case":"example"}\n')
     sample = inputs.Case("sample", "model", None, None, {}, {})
@@ -212,10 +212,12 @@ def test_cli_summary_pins_assignment_even_without_a_package_marker(tmp_path, mon
     monkeypatch.setattr(cli, "evaluate", lambda *args, **kwargs: {
         "sample_id": "sample", "model_id": "model", "R": True, "R_status": "true", "T": 100, "T_status": "ok"})
     out = tmp_path / "out"
-    argv = ["--platform", "libero", "--public-manifest", str(assignment), "--output-dir", str(out)]
+    argv = ["--platform", "libero", "--public-manifest", str(assignment), "--output-dir", str(out),
+            "--allow-unmarked-pilot", "--sample-id", "sample"]
     for opt in ("private-root", "submission", "submission-root", "qwen-checkpoint",
                 "tracker-checkpoint", "robotseg-root", "robotseg-checkpoint"):
         argv.extend(["--" + opt, str(tmp_path)])
     assert cli.main(argv) == 0
+    assert json.loads((out / "summary.json").read_bytes())["scope"] == "pilot"
     assert json.loads((out / "summary.json").read_bytes())["public_manifest_sha256"] == (
         hashlib.sha256(assignment.read_bytes()).hexdigest())

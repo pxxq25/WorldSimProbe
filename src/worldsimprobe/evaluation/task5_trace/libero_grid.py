@@ -2,6 +2,8 @@
 
 import numpy as np
 
+from worldsimprobe.submission.trace_video import resolve_public_fps
+
 from .object_score import score_object_tracks
 from .object_tracking import _exclude_robot, _material_track
 from .object_video import _read_rgb, reference_window
@@ -37,8 +39,9 @@ def score_libero_public_videos(annotation, reference_video, candidate_video, pub
             or not np.allclose(grid, np.arange(len(grid)) / public_fps, atol=1e-6, rtol=0)):
         raise ValueError("Expected the initial-inclusive public 10 FPS clock and at least two future frames")
     cand, cand_fps = _read_rgb(candidate_video)
-    if len(cand) != len(grid) or not np.isclose(cand_fps, public_fps, atol=1e-4, rtol=0):
-        raise ValueError("Candidate FPS and frame count must match the full public clock")
+    if len(cand) != len(grid):
+        raise ValueError("Candidate frame count must match the full public clock")
+    resolve_public_fps(candidate_video, cand_fps, public_fps)
     native_indices = np.rint(grid[1:] * ref_fps).astype(int)
     if (native_indices[0] < first or native_indices[-1] >= len(ref)
             or not np.allclose(ts[native_indices - first], grid[1:], atol=1e-6, rtol=0)):

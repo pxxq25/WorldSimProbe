@@ -40,6 +40,7 @@ def evaluate(case, platform, judge, opts, work, *, t_grid="public-future"):
                 source_start=first,
                 source_end=last,
                 clock_origin_sec=0.0,
+                assigned_fps=case.model_input["timing"]["video_fps"],
                 mask_top_fraction=ann["mask_top_fraction"],
                 judge=judge,
                 work_dir=work / case.sample_id,
@@ -115,16 +116,23 @@ def main(argv=None):
     ):
         p.add_argument("--" + name, type=Path, required=True)
     p.add_argument("--sample-id", help="Run one assigned sample for a pilot; not a leaderboard result.")
+    p.add_argument("--allow-unmarked-pilot", action="store_true",
+                   help="Allow an unpackaged local pilot; requires --sample-id. Never ignores a conflicting marker.")
     p.add_argument(
         "--reference-decisions",
         type=Path,
         help="Optional organizer-owned reference R decisions for reporting R given GT.",
     )
     a = p.parse_args(argv)
-    assignment = verify_track_marker(
-        a.submission_root, track="trace", platform=a.platform,
-        public_manifest=a.public_manifest, sample_id=a.sample_id,
-    )
+    if a.allow_unmarked_pilot and not a.sample_id:
+        p.error("--allow-unmarked-pilot requires --sample-id")
+    try:
+        assignment = verify_track_marker(
+            a.submission_root, track="trace", platform=a.platform, public_manifest=a.public_manifest,
+            sample_id=a.sample_id, required=not a.allow_unmarked_pilot,
+        )
+    except (ValueError, OSError) as exc:
+        p.error(str(exc))
     decisions = read_reference_decisions(a.reference_decisions) if a.reference_decisions else None
     cases = iter(
         load_cases(

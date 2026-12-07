@@ -37,9 +37,11 @@ Trace validation checks the model and assignment, including each MP4's FPS
 and frame count. For a one-case pilot, add the same `--sample-id` to validation,
 packaging and scoring, and submit only that row. Trace ZIPs include a
 `submission.track.json` marker recording the track, platform, public-manifest
-hash and pilot selection. The operator checks it against independently supplied
-arguments. A marker records the declared assignment; it does not prove which
-actions a model consumed. The original unmarked v1 format remains supported.
+hash and pilot selection. Score the extracted ZIP: the trace operator requires
+its marker to match the independently supplied assignment. A marker declares
+the assignment; it does not prove which actions a model consumed. Unpacked
+participant videos do not need a marker before packaging, and the original
+primitive track still accepts unmarked v1 ZIPs.
 
 ## Run
 
@@ -68,6 +70,9 @@ python scripts/evaluate_task5.py --track trace \
 
 The installed `worldsimprobe-evaluate-t5-trace` command is equivalent. Without
 `--track trace`, the script runs the original primitive evaluator.
+For a trusted local test **before packaging**, use `--sample-id` together with
+`--allow-unmarked-pilot`. This exception cannot be used for a full run or to
+ignore a conflicting marker.
 
 Use a **new**, private output directory: it contains per-case results, a summary
 and judge evidence. A scoring exception is an error, not a negative judgment
@@ -99,8 +104,9 @@ Submitted videos follow the initial-inclusive public clock, not the reference's
 frame indices. The first supplied context image is not a predicted frame.
 Public submissions default to `--t-grid public-future`. This selects the clock
 for **object T only**. R uses the native candidate frames nearest the annotated
-interaction-window endpoints in both modes. FPS or frame-count mismatches are
-errors; neither video is stretched to fit the other.
+interaction-window endpoints in both modes. Each requested time may round to
+the nearest tick the MP4 can represent. A different cadence or missing frame
+is still an error; neither video is stretched to fit the other.
 
 | Platform | Which frames contribute to public T? |
 | --- | --- |
