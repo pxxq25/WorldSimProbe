@@ -17,7 +17,7 @@ def jsonl(path, *rows):
 def assignment(tmp_path, monkeypatch):
     monkeypatch.setitem(inputs.PLATFORMS, "robotwin", 1)
     base = {"task_id": "task5", "sample_id": ID}
-    spec = {"eval_timestamps_sec": [0.0, 0.1, 0.2, 0.3], "timing": {"video_fps": 10}}
+    spec = {"eval_timestamps_sec": [0.0, 0.1, 0.2, 0.3], "timing": {"action_hz": 10, "video_fps": 10}}
     public = jsonl(tmp_path / "public", {**base, "model_input": {}, "trace_model_input": spec})
     sub = jsonl(tmp_path / "submission", {**base, "videos": {"candidate": "candidate.mp4"}, "model_id": "m"})
     (tmp_path / "candidate.mp4").touch()
@@ -106,7 +106,8 @@ def test_report_denominators():
     assert "R_given_GT_percent" not in cli.summarize(rows)
 
 
-def test_public_future_grid_changes_t_only(tmp_path, monkeypatch):
+@pytest.mark.parametrize("platform", ["libero", "robotwin", "maniskill"])
+def test_public_future_grid_changes_t_only(tmp_path, monkeypatch, platform):
     times = [0.0, 0.1, 0.2, 0.3]
     ann = {
         "primitive": "push",
@@ -116,36 +117,37 @@ def test_public_future_grid_changes_t_only(tmp_path, monkeypatch):
     }
     case = inputs.Case(ID, "m", tmp_path / "candidate.mp4", tmp_path / "ref.mp4", ann,
                        {"eval_timestamps_sec": times, "timing": {"video_fps": 10}})
-    monkeypatch.setattr(inputs, "probe_video_timing", lambda _: {"frame_count": 4, "fps": 10})
+    monkeypatch.setattr(inputs, "probe_trace_video", lambda _: {"frame_count": 4, "fps": 10})
     calls = []
 
     def robot(*args, **kwargs):
         calls.append((args, kwargs))
         return {"robot_pass": True, "decision": "true"}
 
-    def common(annotation, ref, cand, timestamps, **kwargs):
+    def common(selected_platform, annotation, ref, cand, timestamps, **kwargs):
+        assert selected_platform == platform
         assert annotation is ann and ref == case.reference and cand == case.video
         assert timestamps == times and kwargs["public_fps"] == 10
         return {"T": 99.0, "status": "ok", "alignment": {"scored_frame_count": 3}}
 
     monkeypatch.setattr(cli, "score_robot", robot)
     monkeypatch.setattr(cli, "score_object_videos", lambda *a, **kw: {"T": 61.0, "status": "ok"})
-    monkeypatch.setattr(cli, "score_libero_public_videos", common)
-    old = cli.evaluate(case, "libero", None, {}, tmp_path)
-    new = cli.evaluate(case, "libero", None, {}, tmp_path, t_grid="public-future")
+    monkeypatch.setattr(cli, "score_public_object_videos", common)
+    old = cli.evaluate(case, platform, None, {}, tmp_path, t_grid="native-reference")
+    new = cli.evaluate(case, platform, None, {}, tmp_path)
     assert (old["T_grid"], old["T"], new["T_grid"], new["T"]) == ("native-reference", 61, "public-future", 99)
     assert new["T_alignment"]["scored_frame_count"] == 3 and new["unsupported_tracking_frames"] == 2
     assert len(calls) == 2 and calls[0] == calls[1] and old["R"] == new["R"]
-    with pytest.raises(ValueError, match="only defined for LIBERO"):
-        cli.evaluate(case, "maniskill", None, {}, tmp_path, t_grid="public-future")
+    with pytest.raises(ValueError, match="Unsupported"):
+        cli.evaluate(case, platform, None, {}, tmp_path, t_grid="unknown")
     # A submission cannot improve its score by dropping the hard final prediction.
-    monkeypatch.setattr(inputs, "probe_video_timing", lambda _: {"frame_count": 3, "fps": 10})
+    monkeypatch.setattr(inputs, "probe_trace_video", lambda _: {"frame_count": 3, "fps": 10})
     with pytest.raises(ValueError, match="frame count"):
         cli.evaluate(case, "libero", None, {}, tmp_path, t_grid="public-future")
 
 
 def test_public_cli_wiring_without_gpu(assignment, monkeypatch, tmp_path):
-    monkeypatch.setattr(inputs, "probe_video_timing", lambda _: {"frame_count": 4, "fps": 10})
+    monkeypatch.setattr(inputs, "probe_trace_video", lambda _: {"frame_count": 4, "fps": 10})
     monkeypatch.setattr(cli.RobotJudge, "load", lambda *args: object())
 
     def r(video, primitive, **kwargs):
@@ -162,7 +164,7 @@ def test_public_cli_wiring_without_gpu(assignment, monkeypatch, tmp_path):
     args = [item for k, v in assignment.items() for item in ("--" + k.replace("_", "-"), str(v))]
     for arg in ["qwen-checkpoint", "tracker-checkpoint", "robotseg-root", "robotseg-checkpoint"]:
         args += ["--" + arg, "mock"]
-    args += ["--sample-id", ID, "--output-dir", str(out)]
+    args += ["--t-grid", "native-reference", "--sample-id", ID, "--output-dir", str(out)]
     assert cli.main(args) == 0
     report = json.loads((out / "summary.json").read_text())
     assert report["scope"] == "pilot" and report["T_mean_valid"] == 25

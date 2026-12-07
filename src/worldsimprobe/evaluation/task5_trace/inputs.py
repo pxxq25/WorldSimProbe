@@ -12,15 +12,19 @@ import numpy as np
 
 from worldsimprobe.common.manifest import read_jsonl
 from worldsimprobe.common.video import probe_video_timing
+from worldsimprobe.submission.trace_video import probe_trace_video
+from worldsimprobe.submission.track import assignment_clock, selected_t5_input
 from worldsimprobe.submission.validator import resolve_relative_video
 
 PLATFORMS = {"robotwin": 640, "libero": 800, "maniskill": 1000}
 
 
-def _by_id(path):
+def _by_id(path, *, t5_only=False):
     result = {}
     for row in read_jsonl(path):
         if row["task_id"] != "task5":
+            if t5_only:
+                raise ValueError("Trace submission may contain only T5 rows")
             continue
         key = row["sample_id"]
         if not re.fullmatch(r"wsp_[a-f0-9]{32}", key) or key in result:
@@ -87,13 +91,13 @@ def load_cases(platform, public_manifest, private_root, submission, submission_r
     """Verify the full assignment universe; an explicit sample selector is for pilots only."""
     public = _by_id(public_manifest)
     refs = _by_id(private_root / "cases.jsonl")
-    subs = _by_id(submission)
+    subs = _by_id(submission, t5_only=True)
     if set(public) != set(refs) or len(refs) != PLATFORMS[platform]:
         raise ValueError("Public and private T5 inventories do not match the platform")
-    if set(subs) - set(public) or (sample_id is None and set(subs) != set(public)):
+    if set(subs) != ({sample_id} if sample_id is not None else set(public)):
         raise ValueError("Missing or unexpected submitted T5 IDs (use a platform-specific manifest)")
-    if sample_id is not None and sample_id not in subs:
-        raise ValueError("Requested sample is absent from submission")
+    if sample_id is not None and sample_id not in public:
+        raise ValueError("Requested sample is not in the public assignment")
     selected = [sample_id] if sample_id is not None else sorted(public)
     if len({subs[key]["model_id"] for key in selected}) != 1:
         raise ValueError("Expected a single model per run")
@@ -104,12 +108,11 @@ def load_cases(platform, public_manifest, private_root, submission, submission_r
         video = resolve_relative_video(submission_root, sub["videos"]["candidate"])
         if video.suffix.lower() != ".mp4" or not video.is_file():
             raise ValueError(f"Missing candidate MP4 for {key}")
-        inp_key = "trace_model_input" if platform == "robotwin" else "model_input"
-        if inp_key not in public[key]:
-            raise ValueError(f"{key} has no {inp_key}; use the trace release manifest")
+        inp = selected_t5_input(public[key], platform, "trace")
+        assignment_clock(public[key], platform, "trace")
         ref = _checked_file(private_root, row["GT_video"], row["GT_sha256"])
         ann = json.loads(_checked_file(private_root, row["annotation"], row["annotation_sha256"]).read_text())
-        yield Case(key, sub["model_id"], video, ref, _normalize(row, ann, ref), public[key][inp_key])
+        yield Case(key, sub["model_id"], video, ref, _normalize(row, ann, ref), inp)
 
 
 def _nearest(source, query):
@@ -118,30 +121,41 @@ def _nearest(source, query):
     return np.where(abs(query - source[left]) <= abs(source[right] - query), left, right)
 
 
-def align(candidate_times, valid, tracking_times, window):
-    """Frozen nearest-time rule for T; inclusive native candidate window for R."""
+def align(candidate_times, valid, tracking_times, window, *, allow_unscorable_r=False):
+    """Frozen nearest-time rule for T; inclusive native candidate window for R.
+
+    With allow_unscorable_r, a valid assignment that lacks an overlapping
+    two-frame R clip yields (indices, missing, None, None); T is independent.
+    """
     src, dst = (np.asarray(ts, dtype=float) for ts in (candidate_times, tracking_times))
     valid = np.asarray(valid, dtype=bool)
     for ts in (src, dst):
         if ts.ndim != 1 or len(ts) < 2 or not np.isfinite(ts).all() or (np.diff(ts) <= 0).any():
             raise ValueError("Expected a finite, strictly increasing frame clock")
     vi = np.flatnonzero(valid)
-    if valid.shape != src.shape or len(vi) < 2 or (np.diff(vi) != 1).any():
+    if valid.shape != src.shape or not len(vi) or (np.diff(vi) != 1).any():
         raise ValueError("Valid prediction frames must form a contiguous interval")
     ix = _nearest(src, dst)
     covered = (dst >= src[vi[0]] - 1e-8) & (dst <= src[vi[-1]] + 1e-8) & valid[ix]
     start, end = window["start_sec"], window["end_sec"]
-    if not (np.isfinite([start, end]).all() and end > start and src[vi[-1]] >= start and src[vi[0]] <= end):
-        raise ValueError("No prediction overlaps the interaction window")
-    first, last = vi[_nearest(src[vi], np.array([start, end]))]
-    if last <= first:
-        raise ValueError("Fewer than two valid interaction frames")
-    return ix.tolist(), np.flatnonzero(~covered).tolist(), int(first), int(last)
+    if not np.isfinite([start, end]).all() or end <= start or end < 0 or start > dst[-1] + 1e-8:
+        raise ValueError("Invalid native interaction window")
+    mapping = ix.tolist(), np.flatnonzero(~covered).tolist()
+    if src[vi[-1]] >= start and src[vi[0]] <= end:
+        first, last = vi[_nearest(src[vi], np.array([start, end]))]
+        if last > first:
+            return *mapping, int(first), int(last)
+        reason = "Fewer than two valid interaction frames"
+    else:
+        reason = "No prediction overlaps the interaction window"
+    if allow_unscorable_r:
+        return *mapping, None, None
+    raise ValueError(reason)
 
 
 def public_alignment(case):
     times = np.asarray(case.model_input["eval_timestamps_sec"], dtype=float)
-    meta = probe_video_timing(case.video)
+    meta = probe_trace_video(case.video)
     fps = case.model_input["timing"]["video_fps"]
     if (
         len(times) != meta["frame_count"]
@@ -152,5 +166,6 @@ def public_alignment(case):
     # The supplied first image is conditioning evidence, not a prediction.
     predicted = np.arange(len(times)) > 0
     return align(
-        times, predicted, case.annotation["tracking_timestamps_sec"], case.annotation["interaction_window"]
+        times, predicted, case.annotation["tracking_timestamps_sec"], case.annotation["interaction_window"],
+        allow_unscorable_r=True,
     )

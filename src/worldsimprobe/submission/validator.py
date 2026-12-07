@@ -1,8 +1,9 @@
 from __future__ import annotations
 
 import json
+import math
 from importlib.resources import files
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 from typing import Any
 
 from jsonschema import Draft202012Validator
@@ -10,6 +11,8 @@ from jsonschema import Draft202012Validator
 from worldsimprobe.common.manifest import read_jsonl
 from worldsimprobe.common.tasks import normalize_task_id, required_video_roles
 from worldsimprobe.common.video import VIDEO_SUFFIXES, probe_video
+from worldsimprobe.submission.trace_video import probe_trace_video
+from worldsimprobe.submission.track import assigned_clocks, verify_track_marker
 from worldsimprobe.submission.video_config import VideoTimingConfig, load_video_timing_config
 
 SUBMISSION_SCHEMA = json.loads(
@@ -38,12 +41,28 @@ def resolve_relative_video(root: Path, value: str) -> Path:
     return resolved
 
 
+def video_member_name(value: str) -> str:
+    """Return the portable, declared ZIP name (not the resolved filesystem target)."""
+    member = PurePosixPath(value)
+    if (
+        member.is_absolute()
+        or ".." in member.parts
+        or not member.parts
+        or any(char in value for char in ("\\", ":"))
+        or any(ord(char) < 32 for char in value)
+        or member.parts[0].casefold() in {"submission.jsonl", "submission.track.json"}
+    ):
+        raise ValueError(f"video path is not a safe submission ZIP member: {value!r}")
+    return member.as_posix()
+
+
 def _validate_row(
     row: dict[str, Any],
     root: Path,
     *,
     decode: bool,
     video_config: VideoTimingConfig,
+    trace: bool = False,
 ) -> tuple[dict[str, Any], list[str]]:
     errors = _schema_errors(row)
     sample_id = row.get("sample_id")
@@ -78,6 +97,8 @@ def _validate_row(
                 continue
             try:
                 path = resolve_relative_video(root, value)
+                if trace:
+                    video_member_name(value)
             except ValueError as exc:
                 errors.append(f"videos/{role}: {exc}")
                 continue
@@ -88,7 +109,7 @@ def _validate_row(
                 continue
             if decode:
                 try:
-                    decoded = probe_video(path)
+                    decoded = probe_trace_video(path) if trace else probe_video(path)
                     video_config.validate_fps(decoded.get("fps"))
                     metadata[role] = decoded
                 except Exception as exc:
@@ -108,29 +129,69 @@ def validate_submission(
     *,
     decode: bool = False,
     video_config: VideoTimingConfig | None = None,
+    track: str | None = None,
+    platform: str | None = None,
+    public_manifest: Path | None = None,
+    sample_id: str | None = None,
 ) -> dict[str, Any]:
+    marker = verify_track_marker(
+        root,
+        track=track or "primitive",
+        platform=platform,
+        public_manifest=public_manifest,
+        sample_id=sample_id,
+    )
+    clocks = None
+    if track == "trace":
+        clocks = assigned_clocks(public_manifest, platform, track, sample_id)
+        decode = True
     timing = video_config or load_video_timing_config()
     rows = read_jsonl(manifest)
     seen: set[str] = set()
     results = []
     errors = []
+    model_ids = set()
     for index, row in enumerate(rows, 1):
-        result, row_errors = _validate_row(row, root, decode=decode, video_config=timing)
-        sample_id = result.get("sample_id")
-        if isinstance(sample_id, str):
-            if sample_id in seen:
-                row_errors.append(f"duplicate sample_id: {sample_id}")
-            seen.add(sample_id)
+        result, row_errors = _validate_row(
+            row, root, decode=decode, video_config=timing, trace=clocks is not None
+        )
+        key = result.get("sample_id")
+        if isinstance(key, str):
+            if key in seen:
+                row_errors.append(f"duplicate sample_id: {key}")
+            seen.add(key)
+        if clocks is not None:
+            if isinstance(result["model_id"], str):
+                model_ids.add(result["model_id"])
+            if result["task_id"] != "task5":
+                row_errors.append("a trace submission may contain only T5 rows")
+            if not isinstance(key, str) or key not in clocks:
+                row_errors.append(f"unexpected ID outside the selected trace assignment: {key}")
+            else:
+                fps, n = clocks[key]
+                videos = row.get("videos")
+                value = videos.get("candidate") if isinstance(videos, dict) else None
+                if not isinstance(value, str) or Path(value).suffix.lower() != ".mp4":
+                    row_errors.append("trace candidate must be an MP4")
+                decoded = result["video_metadata"].get("candidate")
+                if decoded is not None and (
+                    decoded["frame_count"] != n
+                    or not math.isclose(decoded["fps"], fps, rel_tol=0, abs_tol=1e-4)
+                ):
+                    row_errors.append(
+                        f"candidate needs exactly {n} frames at {fps:g} FPS including t=0; "
+                        f"decoded {decoded['frame_count']} at {decoded['fps']:g} FPS"
+                    )
         results.append(result)
         if row_errors:
             errors.append(
                 {
                     "line": index,
-                    "sample_id": sample_id,
+                    "sample_id": key,
                     "errors": row_errors,
                 }
             )
-    return {
+    report = {
         "manifest": str(manifest),
         "root": str(root),
         "rows": len(rows),
@@ -142,6 +203,19 @@ def validate_submission(
         "errors": errors,
         "results": results,
     }
+    if track is not None:
+        report["track_binding"] = marker
+    if clocks is not None:
+        assignment_errors = []
+        missing = sorted(clocks.keys() - seen)
+        if missing:
+            assignment_errors.append(f"missing {len(missing)} assigned T5 IDs; first: {missing[:5]}")
+        if len(model_ids) != 1:
+            assignment_errors.append("a trace submission must contain exactly one model")
+        report["assignment_errors"] = assignment_errors
+        report["expected_rows"] = len(clocks)
+        report["passes"] = report["passes"] and not assignment_errors
+    return report
 
 
 def require_valid_submission(

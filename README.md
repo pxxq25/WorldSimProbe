@@ -86,7 +86,8 @@ task definitions and scoring protocols.
 
 Task 5 also has an opt-in [robot-judgment and object-trace evaluator](docs/task5_trace.md).
 It reports robot execution (R) and reference-relative object motion (T) separately.
-The original primitive classifier and its command are unchanged.
+Use `--track trace` to validate, package, or score this track on its public
+clock. With no track flag, the original primitive protocol remains the default.
 
 ## 🛠️ Installation
 

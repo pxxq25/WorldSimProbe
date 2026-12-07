@@ -38,6 +38,13 @@ Paths must be relative, remain inside the submission directory, and identify
 decodable video files. `sample_id` values must exactly match the IDs supplied
 in the public Hugging Face manifest.
 
+**T5 has two tracks.** The original primitive track still uses `model_input`.
+For the separate trace track, use `trace_model_input` on RoboTwin and
+`model_input` on LIBERO and ManiSkill. Validate and package one platform and
+track at a time; do not add a `track` field to prediction rows. See the
+[T5 trace commands](task5_trace.md#validate-and-package-a-submission) for the
+assignment and package options.
+
 ## Submission Workflow
 
 1. Download the released inference-input package from the

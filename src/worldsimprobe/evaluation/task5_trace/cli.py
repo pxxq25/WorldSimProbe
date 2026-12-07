@@ -8,16 +8,17 @@ from pathlib import Path
 from statistics import mean
 
 from worldsimprobe.common.manifest import read_jsonl
+from worldsimprobe.submission.track import verify_track_marker
 
 from .inputs import PLATFORMS, load_cases, public_alignment
-from .libero_grid import score_libero_public_videos
 from .object_video import score_object_videos
+from .public_grid import score_public_object_videos
 from .robot import RobotJudge, score_robot
 
 
-def evaluate(case, platform, judge, opts, work, *, t_grid="native-reference"):
-    if t_grid not in ("native-reference", "public-future") or (t_grid == "public-future" and platform != "libero"):
-        raise ValueError("public-future is only defined for LIBERO T")
+def evaluate(case, platform, judge, opts, work, *, t_grid="public-future"):
+    if platform not in PLATFORMS or t_grid not in ("native-reference", "public-future"):
+        raise ValueError("Unsupported platform or T scoring grid")
     ix, missing, first, last = public_alignment(case)
     ann = case.annotation
     result = {
@@ -29,25 +30,29 @@ def evaluate(case, platform, judge, opts, work, *, t_grid="native-reference"):
         "unsupported_tracking_frames": len(missing),
     }
     # An error on one side is not evidence about the other side.
-    try:
-        r = score_robot(
-            case.video,
-            ann["primitive"],
-            source_start=first,
-            source_end=last,
-            clock_origin_sec=0.0,
-            mask_top_fraction=ann["mask_top_fraction"],
-            judge=judge,
-            work_dir=work / case.sample_id,
-        )
-        result.update(R=r["robot_pass"], R_status=r["decision"])
-    except Exception as exc:
-        result.update(R=None, R_status="error", R_error=f"{type(exc).__name__}: {exc}")
+    if first is None:
+        result.update(R=None, R_status="non_evaluable_public_window")
+    else:
+        try:
+            r = score_robot(
+                case.video,
+                ann["primitive"],
+                source_start=first,
+                source_end=last,
+                clock_origin_sec=0.0,
+                mask_top_fraction=ann["mask_top_fraction"],
+                judge=judge,
+                work_dir=work / case.sample_id,
+            )
+            result.update(R=r["robot_pass"], R_status=r["decision"])
+        except Exception as exc:
+            result.update(R=None, R_status="error", R_error=f"{type(exc).__name__}: {exc}")
     try:
         if t_grid == "public-future":
             times = case.model_input["eval_timestamps_sec"]
-            t = score_libero_public_videos(
-                ann, case.reference, case.video, times, public_fps=case.model_input["timing"]["video_fps"], **opts
+            t = score_public_object_videos(
+                platform, ann, case.reference, case.video, times,
+                public_fps=case.model_input["timing"]["video_fps"], **opts
             )
             result["T_alignment"] = t["alignment"]
         else:
@@ -59,6 +64,7 @@ def evaluate(case, platform, judge, opts, work, *, t_grid="native-reference"):
 
 
 def summarize(rows, reference_decisions=None):
+    """R is true/all assigned cases (or true/all GT-passing cases), not true/available windows."""
     ts = [r["T"] for r in rows if r["T_status"] == "ok"]
     report = {
         "cases": len(rows),
@@ -89,10 +95,12 @@ def main(argv=None):
     p = argparse.ArgumentParser(description="Score one model on one platform, T5 R and T separately.")
     p.add_argument("--platform", choices=PLATFORMS, required=True)
     p.add_argument(
-        "--libero-t-grid",
+        "--t-grid",
+        "--libero-t-grid",  # Compatibility with the original local LIBERO pilot.
+        dest="t_grid",
         choices=("native-reference", "public-future"),
-        default="native-reference",
-        help="Object T only: preserve the native clock (default), or use the assigned LIBERO 10 FPS future clock.",
+        default="public-future",
+        help="Object T only: score the assigned public future times (default), or use the native reference clock.",
     )
     for name in (
         "public-manifest",
@@ -113,8 +121,10 @@ def main(argv=None):
         help="Optional organizer-owned reference R decisions for reporting R given GT.",
     )
     a = p.parse_args(argv)
-    if a.libero_t_grid == "public-future" and a.platform != "libero":
-        p.error("--libero-t-grid public-future is only defined for LIBERO")
+    assignment = verify_track_marker(
+        a.submission_root, track="trace", platform=a.platform,
+        public_manifest=a.public_manifest, sample_id=a.sample_id,
+    )
     decisions = read_reference_decisions(a.reference_decisions) if a.reference_decisions else None
     cases = iter(
         load_cases(
@@ -136,16 +146,17 @@ def main(argv=None):
         for case in chain([first], cases):
             if decisions is not None and case.sample_id not in decisions:
                 raise ValueError(f"Missing operator reference decision for {case.sample_id}")
-            row = evaluate(case, a.platform, judge, opts, root / "evidence", t_grid=a.libero_t_grid)
+            row = evaluate(case, a.platform, judge, opts, root / "evidence", t_grid=a.t_grid)
             out.write(json.dumps(row, allow_nan=False) + "\n")
             out.flush()
             rows.append(row)
     report = {
         "track": "task5_trace",
-        "T_grid": a.libero_t_grid,
+        "T_grid": a.t_grid,
         "platform": a.platform,
         "model_id": first.model_id,
         "scope": "pilot" if a.sample_id else "full_platform",
+        "public_manifest_sha256": assignment["public_manifest_sha256"],
         **summarize(rows, decisions),
     }
     (root / "summary.json").write_text(json.dumps(report, indent=2, allow_nan=False) + "\n")
