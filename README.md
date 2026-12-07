@@ -84,6 +84,10 @@ For benchmark, submission, or evaluation questions, email
 See [tasks.md](docs/tasks.md) and [metrics.md](docs/metrics.md) for the complete
 task definitions and scoring protocols.
 
+Task 5 also has an opt-in [robot-judgment and object-trace evaluator](docs/task5_trace.md).
+It reports robot execution (R) and reference-relative object motion (T) separately.
+The original primitive classifier and its command are unchanged.
+
 ## 🛠️ Installation
 
 WorldSimProbe requires Python 3.10 or newer. For participants who only need to

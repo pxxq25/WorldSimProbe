@@ -38,6 +38,13 @@ task5 = [
   "torch>=2.1",
   "transformers>=4.57,<5",
 ]
+task5-trace = [
+  "accelerate>=1.0",
+  "h5py>=3.8",
+  "opencv-python>=4.8",
+  "torch>=2.1",
+  "transformers>=4.57,<5",
+]
 teleoperation = [
   "h5py>=3.8",
   "opencv-python>=4.8",
@@ -53,6 +60,7 @@ dev = [
 
 [project.scripts]
 worldsimprobe = "worldsimprobe.cli:main"
+worldsimprobe-evaluate-t5-trace = "worldsimprobe.evaluation.task5_trace.cli:main"
 worldsimprobe-task3-operator = "worldsimprobe.evaluation.task3_action_coverage.teleoperation.server:main"
 
 [tool.setuptools.packages.find]
