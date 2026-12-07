@@ -3,23 +3,22 @@
 import argparse
 import json
 from collections import Counter
-from itertools import chain
 from pathlib import Path
 from statistics import mean
 
 from worldsimprobe.common.manifest import read_jsonl
 from worldsimprobe.submission.track import verify_track_marker
 
-from .inputs import PLATFORMS, load_cases, public_alignment
+from .inputs import PLATFORMS, load_cases, preflight_cases, public_alignment
 from .object_video import score_object_videos
 from .public_grid import score_public_object_videos
 from .robot import RobotJudge, score_robot
 
 
-def evaluate(case, platform, judge, opts, work, *, t_grid="public-future"):
+def evaluate(case, platform, judge, opts, work, *, t_grid="public-future", alignment=None):
     if platform not in PLATFORMS or t_grid not in ("native-reference", "public-future"):
         raise ValueError("Unsupported platform or T scoring grid")
-    ix, missing, first, last = public_alignment(case)
+    ix, missing, first, last = public_alignment(case) if alignment is None else alignment
     ann = case.annotation
     result = {
         "sample_id": case.sample_id,
@@ -131,16 +130,13 @@ def main(argv=None):
             a.submission_root, track="trace", platform=a.platform, public_manifest=a.public_manifest,
             sample_id=a.sample_id, required=not a.allow_unmarked_pilot,
         )
-    except (ValueError, OSError) as exc:
+        if a.output_dir.exists():
+            p.error(f"output directory already exists: {a.output_dir}; choose a new directory")
+        decisions = read_reference_decisions(a.reference_decisions) if a.reference_decisions else None
+        cases = load_cases(a.platform, a.public_manifest, a.private_root, a.submission, a.submission_root, a.sample_id)
+        ready = preflight_cases(cases, decisions)
+    except (ValueError, OSError, KeyError, TypeError) as exc:
         p.error(str(exc))
-    decisions = read_reference_decisions(a.reference_decisions) if a.reference_decisions else None
-    cases = iter(
-        load_cases(
-            a.platform, a.public_manifest, a.private_root, a.submission, a.submission_root, a.sample_id
-        )
-    )
-    # Validate the assignment, GT pins and first submitted path before allocating GPU memory.
-    first = next(cases)
     root = a.output_dir
     root.mkdir(parents=True, exist_ok=False)
     opts = {
@@ -151,10 +147,8 @@ def main(argv=None):
     judge = RobotJudge.load(a.qwen_checkpoint, a.robotseg_root, a.robotseg_checkpoint)
     rows = []
     with (root / "cases.jsonl").open("x", encoding="utf-8") as out:
-        for case in chain([first], cases):
-            if decisions is not None and case.sample_id not in decisions:
-                raise ValueError(f"Missing operator reference decision for {case.sample_id}")
-            row = evaluate(case, a.platform, judge, opts, root / "evidence", t_grid=a.t_grid)
+        for case, alignment in ready:
+            row = evaluate(case, a.platform, judge, opts, root / "evidence", t_grid=a.t_grid, alignment=alignment)
             out.write(json.dumps(row, allow_nan=False) + "\n")
             out.flush()
             rows.append(row)
@@ -162,7 +156,7 @@ def main(argv=None):
         "track": "task5_trace",
         "T_grid": a.t_grid,
         "platform": a.platform,
-        "model_id": first.model_id,
+        "model_id": ready[0][0].model_id,
         "scope": "pilot" if a.sample_id else "full_platform",
         "public_manifest_sha256": assignment["public_manifest_sha256"],
         **summarize(rows, decisions),

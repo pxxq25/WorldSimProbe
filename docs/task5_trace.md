@@ -22,7 +22,8 @@ the tracks share IDs but can require different actions and images.
 
 ## Validate and package a submission
 
-For example, after generating the RoboTwin trace videos from `trace_model_input`:
+For example, after generating the RoboTwin trace videos from `trace_model_input`
+(the standalone validation command is optional; packaging performs the same checks):
 
 ```bash
 worldsimprobe validate-submission --track trace --platform robotwin \
@@ -74,7 +75,10 @@ For a trusted local test **before packaging**, use `--sample-id` together with
 `--allow-unmarked-pilot`. This exception cannot be used for a full run or to
 ignore a conflicting marker.
 
-Use a **new**, private output directory: it contains per-case results, a summary
+Before loading the GPU, the operator checks every selected candidate against its
+assigned frame count and timestamps and verifies its reference files. An invalid
+submission stops here without creating scoring output. Use a **new**, private
+output directory: it contains per-case results, a summary
 and judge evidence. A scoring exception is an error, not a negative judgment
 or a zero trace score. Inspect counts and the exit status before publishing
 any result. An interrupted run without a summary is incomplete.

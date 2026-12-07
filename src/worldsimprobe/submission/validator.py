@@ -21,7 +21,7 @@ SUBMISSION_SCHEMA = json.loads(
 SCHEMA_VALIDATOR = Draft202012Validator(SUBMISSION_SCHEMA)
 
 
-def _schema_errors(row: dict[str, Any]) -> list[str]:
+def submission_schema_errors(row: dict[str, Any]) -> list[str]:
     errors = sorted(SCHEMA_VALIDATOR.iter_errors(row), key=lambda error: list(error.absolute_path))
     result = []
     for error in errors:
@@ -64,7 +64,7 @@ def _validate_row(
     video_config: VideoTimingConfig,
     trace: bool = False,
 ) -> tuple[dict[str, Any], list[str]]:
-    errors = _schema_errors(row)
+    errors = submission_schema_errors(row)
     sample_id = row.get("sample_id")
     if not isinstance(sample_id, str) or not sample_id.strip():
         errors.append("sample_id must be a non-empty string")

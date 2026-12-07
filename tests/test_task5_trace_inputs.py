@@ -20,7 +20,8 @@ def assignment(tmp_path, monkeypatch):
     base = {"task_id": "task5", "sample_id": ID}
     spec = {"eval_timestamps_sec": [0.0, 0.1, 0.2, 0.3], "timing": {"action_hz": 10, "video_fps": 10}}
     public = jsonl(tmp_path / "public", {**base, "model_input": {}, "trace_model_input": spec})
-    sub = jsonl(tmp_path / "submission", {**base, "videos": {"candidate": "candidate.mp4"}, "model_id": "m"})
+    sub = jsonl(tmp_path / "submission", {**base, "schema_version": "1.0",
+                                         "videos": {"candidate": "candidate.mp4"}, "model_id": "m"})
     (tmp_path / "candidate.mp4").touch()
     gt = tmp_path / "private"
     gt.mkdir()

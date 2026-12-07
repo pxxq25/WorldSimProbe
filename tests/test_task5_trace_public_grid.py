@@ -208,6 +208,7 @@ def test_unmarked_local_pilot_pins_assignment(tmp_path, monkeypatch):
     assignment.write_text('{"case":"example"}\n')
     sample = inputs.Case("sample", "model", None, None, {}, {})
     monkeypatch.setattr(cli, "load_cases", lambda *args: [sample])
+    monkeypatch.setattr(inputs, "public_alignment", lambda _: ([1], [], None, None))
     monkeypatch.setattr(cli.RobotJudge, "load", lambda *args: None)
     monkeypatch.setattr(cli, "evaluate", lambda *args, **kwargs: {
         "sample_id": "sample", "model_id": "model", "R": True, "R_status": "true", "T": 100, "T_status": "ok"})

@@ -14,14 +14,25 @@ from worldsimprobe.common.manifest import read_jsonl
 from worldsimprobe.common.video import probe_video_timing
 from worldsimprobe.submission.trace_video import probe_trace_video
 from worldsimprobe.submission.track import assignment_clock, selected_t5_input
-from worldsimprobe.submission.validator import resolve_relative_video
+from worldsimprobe.submission.validator import (
+    resolve_relative_video,
+    submission_schema_errors,
+    video_member_name,
+)
 
 PLATFORMS = {"robotwin": 640, "libero": 800, "maniskill": 1000}
 
 
 def _by_id(path, *, t5_only=False):
     result = {}
-    for row in read_jsonl(path):
+    for line, row in enumerate(read_jsonl(path), 1):
+        if t5_only:
+            errors = submission_schema_errors(row)
+            if errors:
+                key = row.get("sample_id") if isinstance(row, dict) else None
+                raise ValueError(f"Invalid submission row {line} ({key}): {'; '.join(errors)}")
+            if not row["model_id"].strip():
+                raise ValueError(f"{row['sample_id']}: model_id must not be blank")
         if row["task_id"] != "task5":
             if t5_only:
                 raise ValueError("Trace submission may contain only T5 rows")
@@ -106,6 +117,7 @@ def load_cases(platform, public_manifest, private_root, submission, submission_r
         if row["platform"] != platform or set(sub["videos"]) != {"candidate"}:
             raise ValueError(f"Invalid platform or candidate video roles for {key}")
         video = resolve_relative_video(submission_root, sub["videos"]["candidate"])
+        video_member_name(sub["videos"]["candidate"])
         if video.suffix.lower() != ".mp4" or not video.is_file():
             raise ValueError(f"Missing candidate MP4 for {key}")
         inp = selected_t5_input(public[key], platform, "trace")
@@ -157,15 +169,36 @@ def public_alignment(case):
     times = np.asarray(case.model_input["eval_timestamps_sec"], dtype=float)
     meta = probe_trace_video(case.video)
     fps = case.model_input["timing"]["video_fps"]
-    if (
-        len(times) != meta["frame_count"]
-        or not np.isclose(fps, meta["fps"], atol=1e-4, rtol=0)
-        or not np.allclose(times, np.arange(len(times)) / fps, atol=1e-6, rtol=0)
-    ):
-        raise ValueError("Candidate must use the assigned video FPS, frame count and initial-inclusive clock")
+    if len(times) != meta["frame_count"]:
+        raise ValueError(f"candidate frame count: expected {len(times)} including t=0, decoded {meta['frame_count']}")
+    if (not np.isclose(fps, meta["fps"], atol=1e-4, rtol=0)
+            or not np.allclose(times, np.arange(len(times)) / fps, atol=1e-6, rtol=0)):
+        raise ValueError("Candidate must use the assigned video FPS and initial-inclusive clock")
     # The supplied first image is conditioning evidence, not a prediction.
     predicted = np.arange(len(times)) > 0
     return align(
         times, predicted, case.annotation["tracking_timestamps_sec"], case.annotation["interaction_window"],
         allow_unscorable_r=True,
     )
+
+
+def preflight_cases(cases, reference_decisions=None):
+    """Check the complete selection before scoring; retain metadata and indices, not decoded frames."""
+    ready = []
+    errors = []
+    for case in cases:
+        if reference_decisions is not None and case.sample_id not in reference_decisions:
+            errors.append(f"{case.sample_id}: missing operator reference decision")
+        try:
+            alignment = public_alignment(case)
+        except (KeyError, OSError, TypeError, ValueError) as exc:
+            errors.append(f"{case.sample_id}: {exc}")
+        else:
+            ready.append((case, alignment))
+    if errors:
+        preview = "\n".join(errors[:20])
+        suffix = f"\n... and {len(errors) - 20} more" if len(errors) > 20 else ""
+        raise ValueError(f"trace submission preflight failed:\n{preview}{suffix}")
+    if not ready:
+        raise ValueError("empty trace assignment")
+    return ready

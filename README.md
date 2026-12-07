@@ -124,16 +124,12 @@ python -m pip install -e ".[teleoperation]"
 
 ## 🚀 Quick Start
 
-Validate a completed submission before upload:
+Choose the command for the track you intend to submit. Both commands validate
+the manifest and decode the videos before writing the ZIP.
 
-```bash
-worldsimprobe validate-submission \
-  --manifest submission/submission.jsonl \
-  --root submission \
-  --decode
-```
-
-Package the validated submission:
+<table>
+<tr><th>Original v1 (T1–T5, including T5 primitive)</th><th>T5 trace only (RoboTwin example)</th></tr>
+<tr><td valign="top">
 
 ```bash
 worldsimprobe package-submission \
@@ -141,6 +137,28 @@ worldsimprobe package-submission \
   --root submission \
   --output worldsimprobe_submission.zip
 ```
+
+</td><td valign="top">
+
+```bash
+worldsimprobe package-submission \
+  --track trace --platform robotwin \
+  --public-manifest dataset/robotwin/public_samples.jsonl \
+  --manifest trace-submission/submission.jsonl \
+  --root trace-submission \
+  --output robotwin-trace.zip
+```
+
+</td></tr>
+</table>
+
+For trace, submit only the assigned T5 rows for one platform and model, but
+pass the **full, unmodified platform manifest** as `--public-manifest`.
+Generate from `trace_model_input` on RoboTwin and `model_input` on LIBERO or
+ManiSkill. The packager adds the track marker; do not add it to your JSONL.
+To check without creating a ZIP, replace `package-submission` with
+`validate-submission --decode` and omit `--output` and its filename.
+See the [T5 trace guide](docs/task5_trace.md) for one-case pilots and scoring.
 
 ## 📦 Submission Format
 
