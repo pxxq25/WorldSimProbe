@@ -1,6 +1,108 @@
 cff-version: 1.2.0
-title: WorldSimProbe
-message: If you use WorldSimProbe, please cite the associated paper.
-authors:
-  - name: WorldSimProbe Contributors
+title: "WorldSimProbe: Diagnosing Simulator Faithfulness in Action-Conditioned World Models for Embodied Manipulation"
+message: "If you use WorldSimProbe, please cite the associated paper."
+type: software
 version: 0.1.0
+date-released: "2026-12-10"
+url: "https://evophys.com/WorldSimProbe/"
+repository-code: "https://github.com/pxxq25/WorldSimProbe"
+license: MIT
+authors:
+  - family-names: Co
+    given-names: Peterson
+  - family-names: Hu
+    given-names: Sicheng
+  - family-names: Jiao
+    given-names: Chunxuan
+  - family-names: Chen
+    given-names: Ning
+  - family-names: Cheng
+    given-names: Hongyang
+  - family-names: Luo
+    given-names: Yulin
+  - family-names: Xu
+    given-names: Yijie
+  - family-names: Chen
+    given-names: Sixiang
+  - family-names: Zhao
+    given-names: Zhongxia
+  - family-names: Wang
+    given-names: Zihao
+  - family-names: Chi
+    given-names: DaFeng
+  - family-names: Liu
+    given-names: Peidong
+  - family-names: Chen
+    given-names: YuTong
+  - family-names: Liu
+    given-names: Henghua
+  - family-names: Yuan
+    given-names: Zhihao
+  - family-names: Jia
+    given-names: Huizhu
+  - family-names: Zhuang
+    given-names: Yuzheng
+  - family-names: Zhang
+    given-names: Tianle
+  - family-names: Lin
+    given-names: Liang
+  - family-names: Tan
+    given-names: Huajie
+  - family-names: Zhang
+    given-names: Shanghang
+preferred-citation:
+  type: article
+  title: "WorldSimProbe: Diagnosing Simulator Faithfulness in Action-Conditioned World Models for Embodied Manipulation"
+  authors:
+    - family-names: Co
+      given-names: Peterson
+    - family-names: Hu
+      given-names: Sicheng
+    - family-names: Jiao
+      given-names: Chunxuan
+    - family-names: Chen
+      given-names: Ning
+    - family-names: Cheng
+      given-names: Hongyang
+    - family-names: Luo
+      given-names: Yulin
+    - family-names: Xu
+      given-names: Yijie
+    - family-names: Chen
+      given-names: Sixiang
+    - family-names: Zhao
+      given-names: Zhongxia
+    - family-names: Wang
+      given-names: Zihao
+    - family-names: Chi
+      given-names: DaFeng
+    - family-names: Liu
+      given-names: Peidong
+    - family-names: Chen
+      given-names: YuTong
+    - family-names: Liu
+      given-names: Henghua
+    - family-names: Yuan
+      given-names: Zhihao
+    - family-names: Jia
+      given-names: Huizhu
+    - family-names: Zhuang
+      given-names: Yuzheng
+    - family-names: Zhang
+      given-names: Tianle
+    - family-names: Lin
+      given-names: Liang
+    - family-names: Tan
+      given-names: Huajie
+    - family-names: Zhang
+      given-names: Shanghang
+  year: 2026
+  journal: "arXiv preprint arXiv:2608.09298"
+  doi: "10.48550/arXiv.2608.09298"
+  url: "https://arxiv.org/abs/2608.09298"
+  identifiers:
+    - type: doi
+      value: "10.48550/arXiv.2608.09298"
+    - type: other
+      value: "arXiv:2608.09298"
+      description: "arXiv e-print identifier"

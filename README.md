@@ -9,7 +9,9 @@ Diagnosing Simulator Faithfulness in Action-Conditioned World Models for Embodie
 <p align="center">
   <a href="https://evophys.com/WorldSimProbe/"><img src="https://img.shields.io/badge/Project-Page-4c6ef5" alt="Project page"></a>
   &nbsp;
-  <a href="https://evophys.com/WorldSimProbe/"><img src="https://img.shields.io/badge/Paper-PDF-b31b1b" alt="Paper PDF"></a>
+  <a href="https://arxiv.org/abs/2608.09298"><img src="https://img.shields.io/badge/arXiv-2608.09298-b31b1b" alt="arXiv 2608.09298"></a>
+  &nbsp;
+  <a href="https://arxiv.org/pdf/2608.09298"><img src="https://img.shields.io/badge/Paper-PDF-d9480f" alt="Paper PDF"></a>
   &nbsp;
   <a href="https://huggingface.co/datasets/petersonco/worldsimprobe"><img src="https://img.shields.io/badge/Dataset-Hugging%20Face-ffcc4d" alt="Hugging Face dataset"></a>
   &nbsp;
@@ -270,9 +272,23 @@ WorldSimProbe/
 
 ## 📑 Citation
 
-If you use WorldSimProbe, please cite the accompanying paper available from the
-[project page](https://evophys.com/WorldSimProbe/). Citation metadata is
-provided in [CITATION.cff](CITATION.cff).
+If you use WorldSimProbe, please cite our [paper](https://arxiv.org/abs/2608.09298)
+([PDF](https://arxiv.org/pdf/2608.09298)). Citation metadata is also provided in
+[CITATION.cff](CITATION.cff).
+
+```bibtex
+@misc{co2026worldsimprobe,
+  title        = {{WorldSimProbe}: Diagnosing Simulator Faithfulness in Action-Conditioned World Models for Embodied Manipulation},
+  author       = {Co, Peterson and Hu, Sicheng and Jiao, Chunxuan and Chen, Ning and Cheng, Hongyang and Luo, Yulin and Xu, Yijie and
+                  Chen, Sixiang and Zhao, Zhongxia and Wang, Zihao and Chi, DaFeng and Liu, Peidong and Chen, YuTong and Liu, Henghua and
+                  Yuan, Zhihao and Jia, Huizhu and Zhuang, Yuzheng and Zhang, Tianle and Lin, Liang and Tan, Huajie and Zhang, Shanghang},
+  year         = {2026},
+  eprint       = {2608.09298},
+  archivePrefix = {arXiv},
+  primaryClass = {cs.RO},
+  url          = {https://arxiv.org/abs/2608.09298}
+}
+```
 
 ## 📄 License
 
