@@ -34,7 +34,7 @@ dynamics across **RoboTwin**, **ManiSkill**, and **LIBERO**.
 
 <p align="center">
   <a href="https://evophys.com/WorldSimProbe/#diagnostic-suites">
-    <img src="operational-diagram.png" width="100%" alt="Operational overview of the five WorldSimProbe diagnostic tasks and evaluators">
+    <img src="operational-diagram.png" width="100%" alt="WorldSimProbe v2 method overview: five controlled suites from action realization to robot and object interaction response">
   </a>
 </p>
 
@@ -47,6 +47,7 @@ Explore interactive probes, aligned rollouts, and failure cases on the
 
 ## 🗞️ News
 
+- **`2026-12-10`**: 🔥 Updated our [paper (v2)](https://arxiv.org/abs/2608.09298v2) with **expanded experiments and insights**, including targeted training interventions and updated downstream policy evaluation. **Task 5 now separates robot execution (R), assessed by a VLM, from reference-relative object motion (T), measured by tracing the object against its simulator reference.**
 - **`2026-08-20`**: 🤗 Released the **WorldSimProbe validation set**, including reference videos for internal evaluator testing, on [Hugging Face](https://huggingface.co/datasets/petersonco/worldsimprobe_validation).
 - **`2026-08-10`**: 🤗 Released the public **RoboTwin**,**Maniskill** and **LIBERO** test sets on [Hugging Face](https://huggingface.co/datasets/petersonco/worldsimprobe).
 - **`2026-08-06`**: 🔥 Released the complete **Task 1-5 evaluation code** and submission toolkit.
@@ -81,13 +82,14 @@ For benchmark, submission, or evaluation questions, email
 | **2. Global Trajectory Coverage** | Can the model realize a donor action outside the receiver task's typical behavior? | RobotSeg-masked reference-flow similarity |
 | **3. Action-Source Behavior Preservation** | Does the model preserve behavior from expert, policy, and human control sources? | RobotSeg-masked flow with source-level reporting |
 | **4. Interaction Grounding** | Does the rollout avoid hallucinating object interaction when the commanded action should not produce contact? | TAPNext++ object tracking with robot-motion verification |
-| **5. Interaction Dynamics** | Does the rollout realize the intended physical interaction primitive? | Frozen VLM primitive classification |
+| **5. Interaction Dynamics** | Does the robot execute the intended interaction primitive, and does the object follow the simulator reference? | VLM robot-execution judgment (R) + reference-relative object-trace scoring (T) |
 
 See [tasks.md](docs/tasks.md) and [metrics.md](docs/metrics.md) for the complete
 task definitions and scoring protocols.
 
-Task 5 also has an opt-in [robot-judgment and object-trace evaluator](docs/task5_trace.md).
-It reports robot execution (R) and reference-relative object motion (T) separately.
+The [v2 Task 5 evaluator](docs/task5_trace.md) reports robot execution (R) and
+reference-relative object motion (T) separately. The original primitive
+classification protocol remains available.
 Use `--track trace` to validate, package, or score this track on its public
 clock. With no track flag, the original primitive protocol remains the default.
 
@@ -203,8 +205,10 @@ The public implementation exposes the metric logic; hidden rows provide the
 simulator references, actions, object metadata, task labels, and opaque sample
 identities required for scoring.
 
-Task 5 uses a frozen VLM prompt and a shared 12-frame physical-time sampling
-protocol. Model scores do not use an additional GT-oracle filter.
+The original Task 5 primitive protocol uses a frozen VLM prompt and a shared
+12-frame physical-time sampling protocol. Its model scores do not use an
+additional GT-oracle filter. The [v2 trace protocol](docs/task5_trace.md) reports
+VLM robot-execution judgments and reference-relative object-trace scores separately.
 
 The Task 3 operator console, RoboTwin adapter, and trace-integrity gate are
 documented in [task3_teleoperation.md](docs/task3_teleoperation.md). Synthetic
